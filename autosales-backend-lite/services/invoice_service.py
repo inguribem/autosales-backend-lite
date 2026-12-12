@@ -32,8 +32,8 @@ def get_all_invoices(status: str = None) -> list[dict]:
             conn.close()
 
 
-def update_invoice(invoice_id: int, fields: dict) -> Optional[dict]:
-    ALLOWED = {"vin_partial", "vehicle_make", "vehicle_model", "status", "invoice_total"}
+def update_invoice(invoice_id: int, fields: dict, changed_by: Optional[str] = None) -> Optional[dict]:
+    ALLOWED = {"vin", "vin_partial", "vehicle_make", "vehicle_model", "status", "invoice_total"}
     updates = {k: v for k, v in fields.items() if k in ALLOWED and v is not None}
     if not updates:
         return None
@@ -42,9 +42,10 @@ def update_invoice(invoice_id: int, fields: dict) -> Optional[dict]:
         conn = get_connection()
         cursor = conn.cursor()
         set_clause = ", ".join(f"{col} = %s" for col in updates)
+        set_clause += ", updated_at = (NOW() AT TIME ZONE 'America/New_York')"
         values = list(updates.values()) + [invoice_id]
         cursor.execute(
-            f"UPDATE invoices SET {set_clause} WHERE id = %s RETURNING *",
+            f"UPDATE invoices SET {set_clause} WHERE id = %s AND deleted_at IS NULL RETURNING *",
             values,
         )
         row = cursor.fetchone()
@@ -53,6 +54,11 @@ def update_invoice(invoice_id: int, fields: dict) -> Optional[dict]:
             return None
         columns = [desc[0] for desc in cursor.description]
         cursor.close()
+        if "vin" in updates or "vin_partial" in updates:
+            print(
+                f"[invoice {invoice_id}] VIN set to vin={updates.get('vin')!r} "
+                f"vin_partial={updates.get('vin_partial')!r} by {changed_by or 'unknown'}"
+            )
         return dict(zip(columns, row))
     except Exception:
         traceback.print_exc()

@@ -9,6 +9,7 @@ router_queue = APIRouter(prefix="/invoice_queue", tags=["invoice_queue"])
 
 
 class InvoiceUpdate(BaseModel):
+    vin: Optional[str] = None
     vin_partial: Optional[str] = None
     vehicle_make: Optional[str] = None
     vehicle_model: Optional[str] = None
@@ -22,8 +23,8 @@ def list_invoices(status: str = Query(None)):
 
 
 @router.patch("/{invoice_id}")
-def patch_invoice(invoice_id: int, body: InvoiceUpdate, _user: dict = Depends(get_current_user)):
-    result = update_invoice(invoice_id, body.model_dump(exclude_none=True))
+def patch_invoice(invoice_id: int, body: InvoiceUpdate, user: dict = Depends(get_current_user)):
+    result = update_invoice(invoice_id, body.model_dump(exclude_none=True), changed_by=user.get("email"))
     if result is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
     return result
